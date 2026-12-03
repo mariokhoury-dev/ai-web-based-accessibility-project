@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FYP Accessibility Project – Web Accessibility Auditing Tool</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <a href="#main" class="skip-link">Skip to main content</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <span class="logo" aria-hidden="true">🛡</span>
+      <div class="header-titles">
+        <h1 class="site-title">FYP Accessibility Project</h1>
+        <p class="site-tagline">Web Accessibility Auditing Tool</p>
+      </div>
+      <div class="header-actions no-print">
+        <nav class="header-nav-back" aria-label="Navigate">
+          <button type="button" class="nav-back-btn" id="header-back-btn" aria-label="Go back to previous page">← Back</button>
+          <span class="nav-home-current" aria-current="page">Home</span>
+        </nav>
+        <div class="theme-toggle-wrap">
+          <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle dark mode">Dark mode</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="main-content">
+    <header class="page-intro">
+      <h2 class="page-title">Scan your site for accessibility issues</h2>
+      <p class="page-lede">Run a quick automated audit against major standards, then review clear explanations, WCAG references, and fix suggestions.</p>
+      {% if ai_configured %}
+      <p class="ai-hint-banner">After a scan, open <strong>Scan results</strong> and <strong>expand an issue</strong> to use AI: <strong>Developer checklist (AI)</strong> on every issue, and <strong>Refine with AI</strong> on missing-image alt rows.</p>
+      {% else %}
+      <p class="ai-hint-banner ai-hint-off"><strong>Connect your OpenAI API key to unlock the full application.</strong> Add <code>OPENAI_API_KEY</code> to your <code>.env</code> file and restart the server to enable AI-generated alt text and developer checklists on every result.</p>
+      {% endif %}
+    </header>
+
+    <form id="scan-form" class="scan-form" novalidate>
+      <div class="form-group">
+        <label for="url">Website URL</label>
+        <input type="url" id="url" name="url" placeholder="https://example.com" required>
+      </div>
+      <div class="form-group">
+        <label for="standard">Accessibility Standard</label>
+        <p class="standard-hint">Each standard uses a different automated ruleset, so issue lists and scores can change when you switch.</p>
+        <div class="standard-row">
+          <select id="standard" name="standard" required>
+            {% for s in standards %}
+            <option value="{{ s.id }}" data-url="{{ s.url }}">{{ s.name }}</option>
+            {% endfor %}
+          </select>
+          <a id="standard-link" href="{{ standards[0].url }}" target="_blank" rel="noopener" class="standard-link" title="View standard documentation (opens in new tab)">View standard ↗ <span class="sr-only">(opens in new tab)</span></a>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-scan">
+        <span class="btn-icon" aria-hidden="true">🔍</span>
+        Scan Website
+      </button>
+    </form>
+
+    <div id="scan-status" class="scan-status" hidden aria-live="polite"></div>
+
+    <section class="recent-scans no-print" id="recent-scans" aria-label="Recent scans">
+      <h3>Recent scans</h3>
+      <ul class="recent-scans-list" id="recent-scans-list"></ul>
+      <p class="page-desc" id="recent-scans-empty" style="display:none;">No recent scans. Run a scan to see results here.</p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>© 2026 FYP Accessibility Project. Built to help create a more accessible web for everyone.</p>
+    <p class="footer-admin-link no-print"><a href="/admin">Admin dashboard</a> · <span class="footer-hint">Set <code>ADMIN_PASSWORD</code> to enable</span></p>
+  </footer>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+  <script>
+    (function() {
+      var standardSelect = document.getElementById('standard');
+      var standardLink = document.getElementById('standard-link');
+      function updateLink() {
+        var selected = document.getElementById('standard').selectedOptions[0];
+        if (selected) {
+          standardLink.href = selected.getAttribute('data-url');
+          standardLink.innerHTML = 'View ' + selected.textContent.trim() + ' ↗ <span class="sr-only">(opens in new tab)</span>';
+        }
+      }
+      standardSelect.addEventListener('change', updateLink);
+      updateLink();
+      fetch('/api/scans/recent').then(function(r) { return r.json(); }).then(function(data) {
+        var list = document.getElementById('recent-scans-list');
+        var empty = document.getElementById('recent-scans-empty');
+        if (!data.recent || data.recent.length === 0) { list.innerHTML = ''; empty.style.display = 'block'; return; }
+        empty.style.display = 'none';
+        list.innerHTML = data.recent.slice(0, 10).map(function(s) {
+          var urlShort = s.final_url.length > 50 ? s.final_url.slice(0, 47) + '…' : s.final_url;
+          return '<li><a href="/results?scan_id=' + encodeURIComponent(s.scan_id) + '">' + escapeHtml(urlShort) + '</a><div class="recent-meta">' + escapeHtml(s.scan_date) + ' · ' + escapeHtml(s.standard_name) + ' · ' + (s.total || 0) + ' issues · Score ' + (s.score ?? 100) + '</div></li>';
+        }).join('');
+      }).catch(function() {});
+      function escapeHtml(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+    })();
+  </script>
+</body>
+</html>

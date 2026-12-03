@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scan Results – FYP Accessibility Project</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <a href="#main" class="skip-link">Skip to main content</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <span class="logo" aria-hidden="true">🛡</span>
+      <div class="header-titles">
+        <h1 class="site-title">FYP Accessibility Project</h1>
+        <p class="site-tagline">Web Accessibility Auditing Tool</p>
+      </div>
+      <div class="header-actions no-print">
+        <nav class="header-nav-back" aria-label="Navigate">
+          <button type="button" class="nav-back-btn" id="header-back-btn" aria-label="Go back to previous page">← Back</button>
+          <a href="/" class="nav-home-link">Home</a>
+        </nav>
+        <div class="theme-toggle-wrap">
+          <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle dark mode">Dark mode</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="main-content results-page">
+    <header class="page-intro">
+      <h2 class="page-title">Scan results</h2>
+      <p class="page-lede">Click an issue row to expand it — impact, remediation, WCAG links, and AI-powered actions appear below the title.</p>
+      {% if ai_configured %}
+      <p class="ai-hint-banner">Look for <strong>Developer checklist (AI)</strong> inside each expanded issue. For <strong>Images missing alternative text</strong>, you also get <strong>Refine with AI</strong> per image.</p>
+      {% else %}
+      <p class="ai-hint-banner ai-hint-off"><strong>AI features are not active.</strong> Add your <code>OPENAI_API_KEY</code> to <code>.env</code> and restart the server to enable AI-generated alt text and developer checklists.</p>
+      {% endif %}
+    </header>
+
+    <div class="results-meta-card">
+      <p id="results-meta" class="results-meta"></p>
+      <p id="standard-profile-note" class="standard-profile-note" hidden></p>
+    </div>
+
+    <div class="results-dashboard">
+      <div id="score-badge-wrap" class="score-badge-wrap" hidden>
+        <div id="score-badge" class="score-badge"><span class="score-value" id="score-value">—</span><span class="score-label" id="score-label">Accessibility score</span></div>
+      </div>
+      <div id="summary-cards" class="summary-cards" hidden>
+        <div class="card card-critical"><span id="count-critical" class="count">0</span> Critical</div>
+        <div class="card card-serious"><span id="count-serious" class="count">0</span> Serious</div>
+        <div class="card card-moderate"><span id="count-moderate" class="count">0</span> Moderate</div>
+        <div class="card card-minor"><span id="count-minor" class="count">0</span> Minor</div>
+      </div>
+    </div>
+
+    <div id="severity-legend" class="severity-legend" hidden aria-label="Severity levels">
+      <span><span class="dot critical" aria-hidden="true"></span> Critical — must fix</span>
+      <span><span class="dot serious" aria-hidden="true"></span> Serious — high priority</span>
+      <span><span class="dot moderate" aria-hidden="true"></span> Moderate — should fix</span>
+      <span><span class="dot minor" aria-hidden="true"></span> Minor — improve</span>
+    </div>
+
+    <div class="results-actions no-print">
+      <a href="/" class="btn btn-new-scan">🔄 New scan</a>
+      <a id="btn-report" href="#" class="btn btn-report">📥 Generate report</a>
+      <button type="button" id="btn-copy-link" class="btn btn-copy" title="Copy link to these results">📋 Copy results link</button>
+    </div>
+
+    <div id="filter-sort-bar" class="filter-sort-bar no-print" hidden>
+      <label for="filter-severity">Filter:</label>
+      <select id="filter-severity">
+        <option value="">All severities</option>
+        <option value="critical">Critical</option>
+        <option value="serious">Serious</option>
+        <option value="moderate">Moderate</option>
+        <option value="minor">Minor</option>
+      </select>
+      <label for="sort-issues">Sort:</label>
+      <select id="sort-issues">
+        <option value="severity">By severity</option>
+        <option value="title">By title</option>
+      </select>
+    </div>
+
+    <section class="issues-section" id="issues-section" hidden>
+      <h3 id="issues-heading">Issues Found (<span id="issues-total">0</span>)</h3>
+      <ul id="issues-list" class="issues-list" aria-labelledby="issues-heading"></ul>
+    </section>
+
+    <div id="empty-state" class="empty-state" hidden>
+      <div class="empty-icon" aria-hidden="true">✓</div>
+      <p><strong>No issues found</strong></p>
+      <p>No automated accessibility issues were detected for this page against the selected standard. Consider manual testing and assistive technology checks for full confidence.</p>
+      <p class="empty-state-cta"><a href="/" class="btn btn-new-scan">Run another scan</a></p>
+    </div>
+
+    <div id="results-loading" class="loading">Loading scan results…</div>
+    <div id="results-error" class="error-box" hidden></div>
+  </main>
+
+  <footer class="site-footer">
+    <p>© 2026 FYP Accessibility Project. Built to help create a more accessible web for everyone.</p>
+  </footer>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+  <script>
+    (function() {
+      var params = new URLSearchParams(window.location.search);
+      var scanId = params.get('scan_id') || '{{ scan_id or "" }}';
+      var allIssues = [];
+      var scanPageUrl = '';
+      function escapeHtml(s) {
+        if (!s) return '';
+        var div = document.createElement('div');
+        div.textContent = s;
+        return div.innerHTML;
+      }
+      function renderIssues(issues) {
+        var list = document.getElementById('issues-list');
+        list.innerHTML = '';
+        issues.forEach(function(issue) {
+          var li = document.createElement('li');
+          li.className = 'issue-item severity-' + issue.severity;
+          li.setAttribute('data-severity', issue.severity);
+          li.setAttribute('tabindex', '0');
+          li.setAttribute('aria-expanded', 'false');
+          var icon = { critical: '❗', serious: '⚠', moderate: '⚠', minor: 'ℹ' }[issue.severity] || '•';
+          var detailBody = '<div class="issue-detail-body">';
+          detailBody += '<p><strong>Problem:</strong> ' + escapeHtml(issue.description) + '</p>';
+          detailBody += '<p><strong>Impact:</strong> ' + escapeHtml(issue.impact) + '</p>';
+          detailBody += '<p><strong>How to fix:</strong> ' + escapeHtml(issue.how_to_fix) + '</p>';
+          if (issue.wcag_url) detailBody += '<p><a href="' + escapeHtml(issue.wcag_url) + '" target="_blank" rel="noopener">WCAG ' + escapeHtml(issue.wcag_id) + ' ' + escapeHtml(issue.wcag_name || '') + '</a></p>';
+          if (issue.why_matters) detailBody += '<p class="why-matters"><strong>Why this matters:</strong> ' + escapeHtml(issue.why_matters) + '</p>';
+          if (issue.code_before || issue.code_after) {
+            if (issue.code_before) detailBody += '<pre>' + escapeHtml(issue.code_before) + '</pre>';
+            if (issue.code_after) detailBody += '<pre>' + escapeHtml(issue.code_after) + '</pre>';
+          }
+          if (issue.id === 'images_missing_alt' && issue.instances && issue.instances.length) {
+            detailBody += '<div class="ai-panel ai-panel-alt"><h4 class="ai-panel-title">Images checked (alt text)</h4>';
+            issue.instances.forEach(function(inst) {
+              var src = inst.src || '';
+              var sug = inst.suggested_alt || '';
+              detailBody += '<div class="ai-alt-row">';
+              if (src) detailBody += '<p class="ai-src"><strong>Src:</strong> <code>' + escapeHtml(src) + '</code></p>';
+              if (sug) detailBody += '<p><strong>Starter alt (heuristic):</strong> <span class="ai-heuristic">' + escapeHtml(sug) + '</span></p>';
+              detailBody += '<button type="button" class="btn btn-ai btn-ai-refine" data-src-enc="' + encodeURIComponent(src) + '">Refine with AI</button>';
+              detailBody += '<div class="ai-output" aria-live="polite" hidden></div>';
+              detailBody += '</div>';
+            });
+            detailBody += '</div>';
+          }
+          detailBody += '<div class="ai-panel ai-panel-fix"><button type="button" class="btn btn-ai btn-ai-developer">Developer checklist (AI)</button><div class="ai-output" aria-live="polite" hidden></div></div>';
+          detailBody += '<p><a href="/report?scan_id=' + encodeURIComponent(scanId) + '#issue-' + encodeURIComponent(issue.id) + '">Full report →</a></p></div>';
+          li.innerHTML = '<span class="issue-toggle" aria-hidden="true">▶</span><span class="issue-icon" aria-hidden="true">' + icon + '</span> ' +
+            '<span class="issue-title">' + escapeHtml(issue.title) + '</span> ' +
+            '<span class="badge badge-' + issue.severity + '">' + escapeHtml(issue.severity) + '</span>' +
+            detailBody;
+          function toggleIssue(e) {
+            if (e.target.tagName === 'A' || (e.target.closest && e.target.closest('.btn-ai'))) return;
+            li.classList.toggle('expanded');
+            li.setAttribute('aria-expanded', li.classList.contains('expanded') ? 'true' : 'false');
+          }
+          li.addEventListener('click', toggleIssue);
+          li.addEventListener('keydown', function(e) {
+            if (e.target.tagName === 'A' || (e.target.closest && e.target.closest('.btn-ai'))) return;
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              toggleIssue(e);
+            }
+          });
+          var devBtn = li.querySelector('.btn-ai-developer');
+          if (devBtn) {
+            devBtn.addEventListener('click', function(ev) {
+              ev.stopPropagation();
+              var out = li.querySelector('.ai-panel-fix .ai-output');
+              if (!out) return;
+              out.hidden = false;
+              out.textContent = 'Loading…';
+              fetch('/api/ai/explain-fix', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  title: issue.title,
+                  description: issue.description,
+                  how_to_fix: issue.how_to_fix,
+                  severity: issue.severity,
+                  instances: issue.instances || []
+                })
+              }).then(function(r) { return r.json(); }).then(function(res) {
+                if (!res.success) { out.textContent = res.error || 'Failed'; return; }
+                out.innerHTML = '<pre class="ai-pre">' + escapeHtml(res.text || '') + '</pre>';
+                if (res.note) out.innerHTML += '<p class="ai-note">' + escapeHtml(res.note) + '</p>';
+              }).catch(function() { out.textContent = 'Request failed.'; });
+            });
+          }
+          li.querySelectorAll('.btn-ai-refine').forEach(function(btn) {
+            btn.addEventListener('click', function(ev) {
+              ev.stopPropagation();
+              var row = btn.closest('.ai-alt-row');
+              var out = row ? row.querySelector('.ai-output') : null;
+              if (!out) return;
+              out.hidden = false;
+              out.textContent = 'Loading…';
+              var src = decodeURIComponent(btn.getAttribute('data-src-enc') || '');
+              fetch('/api/ai/suggest-alt', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ img_src: src, page_url: scanPageUrl, context: issue.description })
+              }).then(function(r) { return r.json(); }).then(function(res) {
+                if (!res.success) { out.textContent = res.error || 'Failed'; return; }
+                var html = '<p><strong>Suggestion (' + escapeHtml(res.source || '') + '):</strong> <span class="ai-heuristic">' + escapeHtml(res.suggestion || '') + '</span></p>';
+                if (res.note) html += '<p class="ai-note">' + escapeHtml(res.note) + '</p>';
+                out.innerHTML = html;
+              }).catch(function() { out.textContent = 'Request failed.'; });
+            });
+          });
+          list.appendChild(li);
+        });
+      }
+      function applyFilterSort() {
+        var filter = (document.getElementById('filter-severity') || {}).value;
+        var sort = (document.getElementById('sort-issues') || {}).value;
+        var list = allIssues.slice();
+        if (filter) list = list.filter(function(i) { return i.severity === filter; });
+        if (sort === 'severity') {
+          var order = { critical: 0, serious: 1, moderate: 2, minor: 3 };
+          list.sort(function(a, b) { return (order[a.severity] || 4) - (order[b.severity] || 4); });
+        } else if (sort === 'title') list.sort(function(a, b) { return (a.title || '').localeCompare(b.title || ''); });
+        renderIssues(list);
+        document.getElementById('issues-total').textContent = list.length;
+      }
+      if (!scanId) {
+        document.getElementById('results-loading').textContent = 'No scan selected. Start a new scan from the home page.';
+        return;
+      }
+      document.getElementById('btn-copy-link').addEventListener('click', function() {
+        var url = window.location.href;
+        navigator.clipboard && navigator.clipboard.writeText(url).then(function() {
+          var btn = document.getElementById('btn-copy-link');
+          btn.textContent = '✓ Copied!';
+          setTimeout(function() { btn.textContent = '📋 Copy results link'; }, 2000);
+        });
+      });
+      fetch('/api/scan/' + scanId)
+        .then(function(r) { return r.ok ? r.json() : Promise.reject(new Error('Scan not found')); })
+        .then(function(data) {
+          document.getElementById('results-loading').hidden = true;
+          scanPageUrl = data.final_url || data.url || '';
+          document.getElementById('results-meta').innerHTML = 'Scanned: <code>' + escapeHtml(data.final_url) + '</code> | Standard: <a href="' + escapeHtml(data.standard_url) + '" target="_blank" rel="noopener">' + escapeHtml(data.standard_name) + '</a> <span class="sr-only">(opens in new tab)</span>';
+
+          var profileEl = document.getElementById('standard-profile-note');
+          if (profileEl) {
+            var note = data.standard_profile_note || '';
+            if (note) {
+              profileEl.textContent = note;
+              profileEl.hidden = false;
+            } else {
+              profileEl.hidden = true;
+            }
+          }
+
+          var s = data.summary || {};
+          document.getElementById('count-critical').textContent = s.critical || 0;
+          document.getElementById('count-serious').textContent = s.serious || 0;
+          document.getElementById('count-moderate').textContent = s.moderate || 0;
+          document.getElementById('count-minor').textContent = s.minor || 0;
+          document.getElementById('summary-cards').hidden = false;
+          document.getElementById('severity-legend').hidden = false;
+
+          var score = data.score != null ? data.score : 100;
+          var label = data.score_label || 'Good';
+          document.getElementById('score-value').textContent = score;
+          document.getElementById('score-badge').className = 'score-badge score-' + (label.toLowerCase().replace(/\s+/g, '-'));
+          document.getElementById('score-label').textContent = label + ' — Accessibility score';
+          document.getElementById('score-badge-wrap').hidden = false;
+
+          document.getElementById('btn-report').href = '/report?scan_id=' + encodeURIComponent(scanId);
+
+          allIssues = data.issues || [];
+          if (allIssues.length === 0) {
+            document.getElementById('empty-state').hidden = false;
+            document.getElementById('issues-section').hidden = true;
+            document.getElementById('filter-sort-bar').hidden = true;
+          } else {
+            document.getElementById('empty-state').hidden = true;
+            document.getElementById('issues-section').hidden = false;
+            document.getElementById('filter-sort-bar').hidden = false;
+            document.getElementById('issues-total').textContent = allIssues.length;
+            renderIssues(allIssues);
+            document.getElementById('filter-severity').addEventListener('change', applyFilterSort);
+            document.getElementById('sort-issues').addEventListener('change', applyFilterSort);
+          }
+        })
+        .catch(function(err) {
+          document.getElementById('results-loading').hidden = true;
+          document.getElementById('results-error').textContent = err.message || 'Failed to load results.';
+          document.getElementById('results-error').hidden = false;
+        });
+    })();
+  </script>
+</body>
+</html>

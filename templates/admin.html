@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin – FYP Accessibility Project</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <a href="#main" class="skip-link">Skip to main content</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <span class="logo" aria-hidden="true">⚙</span>
+      <div class="header-titles">
+        <h1 class="site-title">Admin dashboard</h1>
+        <p class="site-tagline">Scans on disk · AI status</p>
+      </div>
+      <div class="header-actions no-print">
+        <nav class="header-nav-back" aria-label="Navigate">
+          <a href="/" class="nav-home-link">← Home</a>
+        </nav>
+        <div class="theme-toggle-wrap">
+          <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle dark mode">Dark mode</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="main-content admin-page">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <ul class="admin-flash-list" role="status">
+          {% for category, message in messages %}
+            <li class="admin-flash admin-flash-{{ category }}">{{ message }}</li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    {% endwith %}
+
+    {% if not configured %}
+    <section class="admin-card admin-card-warn">
+      <h2 class="admin-card-title">Admin is not configured</h2>
+      <p>Set an environment variable before using this dashboard:</p>
+      <pre class="admin-code">export ADMIN_PASSWORD="your-secure-password"
+export SECRET_KEY="random-long-string-for-sessions"
+# enables the AI features (alt text + developer checklists)
+export OPENAI_API_KEY="sk-..."
+export OPENAI_MODEL="gpt-4o-mini"</pre>
+      <p class="page-desc">Restart the Flask server after changing environment variables.</p>
+    </section>
+    {% elif not logged_in %}
+    <section class="admin-card">
+      <h2 class="admin-card-title">Sign in</h2>
+      <form method="post" class="admin-login-form">
+        <input type="hidden" name="action" value="login">
+        <div class="form-group">
+          <label for="admin-password">Admin password</label>
+          <input type="password" id="admin-password" name="password" autocomplete="current-password" required>
+        </div>
+        <button type="submit" class="btn btn-scan">Sign in</button>
+      </form>
+    </section>
+    {% else %}
+    <section class="admin-stats">
+      <div class="admin-stat">
+        <span class="admin-stat-value">{{ scan_count }}</span>
+        <span class="admin-stat-label">Saved scans</span>
+      </div>
+      <div class="admin-stat">
+        <span class="admin-stat-value">{{ (total_bytes / 1024) | round(1) }} KB</span>
+        <span class="admin-stat-label">Approx. disk use</span>
+      </div>
+      <div class="admin-stat">
+        <span class="admin-stat-value">{% if ai_configured %}On{% else %}Off{% endif %}</span>
+        <span class="admin-stat-label">OpenAI API</span>
+      </div>
+    </section>
+
+    <form method="post" class="admin-logout-row no-print">
+      <input type="hidden" name="action" value="logout">
+      <button type="submit" class="btn btn-new-scan">Sign out</button>
+    </form>
+
+    <section class="admin-card">
+      <h2 class="admin-card-title">All scans</h2>
+      {% if scans %}
+      <div class="admin-table-wrap">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th scope="col">URL</th>
+              <th scope="col">Standard</th>
+              <th scope="col">Issues</th>
+              <th scope="col">Score</th>
+              <th scope="col">Date</th>
+              <th scope="col">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for s in scans %}
+            <tr>
+              <td><code class="admin-url">{{ s.url[:70] }}{% if s.url|length > 70 %}…{% endif %}</code></td>
+              <td>{{ s.standard_name or "—" }}</td>
+              <td>{{ s.total }}</td>
+              <td>{{ s.score if s.score is not none else "—" }}</td>
+              <td class="admin-muted">{{ s.scan_date or "—" }}</td>
+              <td class="admin-actions">
+                <a class="btn btn-copy" href="/results?scan_id={{ s.scan_id }}">Results</a>
+                <form method="post" class="admin-inline-form" onsubmit="return confirm('Delete this scan file?');">
+                  <input type="hidden" name="action" value="delete">
+                  <input type="hidden" name="scan_id" value="{{ s.scan_id }}">
+                  <button type="submit" class="btn btn-new-scan">Delete</button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="page-desc">No scan JSON files in <code>data/scans</code> yet.</p>
+      {% endif %}
+    </section>
+
+    <section class="admin-card admin-card-tip">
+      <h2 class="admin-card-title">AI in this project</h2>
+      <ul class="admin-idea-list">
+        <li><strong>Alt text refinement</strong> — On results, image issues show a heuristic alt plus “Refine with AI” when <code>OPENAI_API_KEY</code> is set.</li>
+        <li><strong>Developer checklist</strong> — Each issue has “Developer checklist (AI)” for expanded fix steps.</li>
+        <li><strong>Ideas for later</strong> — Batch PDF export, trend charts per domain, CI webhook to run scans, or a local LLM (Ollama) endpoint instead of OpenAI.</li>
+      </ul>
+    </section>
+    {% endif %}
+  </main>
+
+  <footer class="site-footer">
+    <p>© 2026 FYP Accessibility Project · Admin area</p>
+  </footer>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

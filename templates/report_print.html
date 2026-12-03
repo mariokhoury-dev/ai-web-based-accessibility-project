@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Web Accessibility Audit Report – {{ data.final_url or data.url }}</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 800px; margin: 0 auto; padding: 24px; color: #222; }
+    h1 { font-size: 1.5rem; border-bottom: 1px solid #ccc; padding-bottom: 8px; }
+    h2 { font-size: 1.2rem; margin-top: 24px; }
+    h3 { font-size: 1rem; margin-top: 16px; }
+    .meta { margin: 16px 0; padding: 12px; background: #f5f5f5; border-radius: 6px; }
+    .meta p { margin: 4px 0; }
+    .issue-block { margin: 20px 0; padding-left: 12px; border-left: 3px solid #666; }
+    .severity-critical .issue-block { border-color: #c00; }
+    .severity-serious .issue-block { border-color: #e65c00; }
+    .severity-moderate .issue-block { border-color: #b38600; }
+    .severity-minor .issue-block { border-color: #0066cc; }
+    pre { background: #f8f8f8; padding: 12px; overflow-x: auto; font-size: 0.9rem; border-radius: 4px; }
+    code { font-family: ui-monospace, monospace; }
+    a { color: #005fcc; }
+    ul { padding-left: 20px; }
+    footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid #eee; font-size: 0.9rem; color: #666; }
+  </style>
+</head>
+<body>
+  <h1>Web Accessibility Audit Report</h1>
+  <div class="meta">
+    <p><strong>Website URL:</strong> {{ data.final_url or data.url }}</p>
+    <p><strong>Standard:</strong> <a href="{{ data.standard_url }}">{{ data.standard_name }}</a></p>
+    <p><strong>Scan Date:</strong> {{ data.scan_date }}</p>
+    <p><strong>Total Issues:</strong> {{ data.total }}</p>
+    {% if data.score is defined %}<p><strong>Accessibility Score:</strong> {{ data.score }}/100 ({{ data.score_label or 'Good' }})</p>{% endif %}
+  </div>
+  {% set sm = data.summary if data.summary is mapping else {} %}
+  {% if data.standard_profile_note %}
+  <p><em>{{ data.standard_profile_note }}</em></p>
+  {% endif %}
+  <section>
+    <h2>Executive Summary</h2>
+    <p>This report contains {{ data.total or 0 }} accessibility issue(s) found during the automated scan of {{ data.final_url or data.url }} against the {{ data.standard_name }} standard. {{ sm.get('critical', 0) }} critical, {{ sm.get('serious', 0) }} serious, {{ sm.get('moderate', 0) }} moderate, and {{ sm.get('minor', 0) }} minor issues identified.</p>
+  </section>
+  {% for severity in ['critical', 'serious', 'moderate', 'minor'] %}
+  {% set issues = data.issues | selectattr('severity', 'equalto', severity) | list %}
+  {% if issues %}
+  <section class="severity-{{ severity }}">
+    <h2>{{ severity | capitalize }} Issues ({{ issues | length }})</h2>
+    {% for issue in issues %}
+    <div class="issue-block">
+      <h3>{{ issue.title }}</h3>
+      <p><strong>Problem:</strong> {{ issue.description }}</p>
+      <p><strong>WCAG Standard:</strong> <a href="{{ issue.wcag_url }}">WCAG: {{ issue.wcag_id }} {{ issue.wcag_name }}</a></p>
+      <p><strong>Impact:</strong> {{ issue.impact }}</p>
+      <p><strong>How to Fix:</strong> {{ issue.how_to_fix }}</p>
+      {% if issue.why_matters %}<p class="why-matters"><strong>Why this matters:</strong> {{ issue.why_matters }}</p>{% endif %}
+      {% if issue.code_before or issue.code_after %}
+      <div class="code-examples">
+        {% if issue.code_before %}<pre class="code-before"><code>{{ issue.code_before }}</code></pre>{% endif %}
+        {% if issue.code_after %}<pre class="code-after"><code>{{ issue.code_after }}</code></pre>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </section>
+  {% endif %}
+  {% endfor %}
+  {% if data.issues %}
+  <section>
+    <h2>Remediation checklist</h2>
+    <p>Track each item as you fix and verify it in the browser and with assistive technologies.</p>
+    <ul class="checklist-print">
+      {% for issue in data.issues %}
+      <li>☐ <strong>{{ issue.title }}</strong> — {{ issue.severity | capitalize }} (WCAG {{ issue.wcag_id or '—' }})</li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+  <section>
+    <h2>Recommendations</h2>
+    <ul>
+      <li>Prioritize fixing critical and serious issues first as they have the most significant impact on users.</li>
+      <li>Test all fixes with assistive technologies like screen readers.</li>
+      <li>Implement automated accessibility testing in your CI/CD pipeline.</li>
+      <li>Conduct manual accessibility audits in addition to automated scans.</li>
+      <li>Provide accessibility training for your development team.</li>
+    </ul>
+  </section>
+  <footer>© 2026 FYP Accessibility Project. Built to help create a more accessible web for everyone.</footer>
+</body>
+</html>

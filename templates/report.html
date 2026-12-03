@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Web Accessibility Audit Report – FYP Accessibility Project</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <a href="#main" class="skip-link">Skip to main content</a>
+  <header class="report-header no-print">
+    <div class="report-header-primary">
+      <button type="button" class="btn btn-back" id="header-back-btn" aria-label="Go back to previous page">← Back</button>
+      <a href="/" class="btn btn-back btn-new-scan-header">New scan</a>
+      <a href="/results?scan_id=" id="back-link" class="btn btn-back">← Results</a>
+    </div>
+    <div class="report-header-tools">
+      <button type="button" id="btn-print" class="btn btn-download">🖨 Print / Save as PDF</button>
+      <a id="download-link" href="#" class="btn btn-download">📥 Download report</a>
+      <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle dark mode">Dark mode</button>
+    </div>
+  </header>
+
+  <main id="main" class="report-main">
+    <div id="report-loading" class="loading">Loading report…</div>
+    <div id="report-error" class="error-box" hidden></div>
+    <div id="report-content" class="report-content" hidden>
+      <h1 class="report-title">Web Accessibility Audit Report</h1>
+      <div class="report-meta">
+        <p><strong>Website URL:</strong> <code id="report-url"></code></p>
+        <p><strong>Standard:</strong> <a id="report-standard-link" href="#" target="_blank" rel="noopener"></a> <span class="sr-only">(opens in new tab)</span></p>
+        <p><strong>Scan Date:</strong> <span id="report-date"></span></p>
+        <p><strong>Total Issues:</strong> <span id="report-total"></span></p>
+        <p id="report-score-wrap" style="display:none;"><strong>Accessibility Score:</strong> <span id="report-score"></span>/100 (<span id="report-score-label"></span>)</p>
+        <p id="report-profile-note" class="standard-profile-note" style="display:none;"></p>
+      </div>
+      <section class="executive-summary">
+        <h2>Executive Summary</h2>
+        <p id="report-summary"></p>
+      </section>
+      <div id="report-issues"></div>
+      <section class="checklist-section" id="checklist-section" hidden>
+        <h2>Remediation checklist</h2>
+        <p class="checklist-intro">Track each item as you fix and verify it in the browser and with assistive technologies.</p>
+        <ol id="checklist-list" class="checklist-list"></ol>
+      </section>
+      <section class="recommendations no-print">
+        <h2><button type="button" id="recommendations-toggle" class="recommendations-toggle" aria-expanded="true">Recommendations</button></h2>
+        <div id="recommendations-body">
+          <ul>
+            <li>Prioritize fixing critical and serious issues first as they have the most significant impact on users.</li>
+            <li>Test all fixes with assistive technologies like screen readers.</li>
+            <li>Implement automated accessibility testing in your CI/CD pipeline.</li>
+            <li>Conduct manual accessibility audits in addition to automated scans.</li>
+            <li>Provide accessibility training for your development team.</li>
+          </ul>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <p>© 2026 FYP Accessibility Project. Built to help create a more accessible web for everyone.</p>
+  </footer>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+  <script>
+    (function() {
+      function escapeHtml(s) {
+        if (s == null || s === '') return '';
+        var div = document.createElement('div');
+        div.textContent = s;
+        return div.innerHTML;
+      }
+      function severityClass(sev) {
+        var k = (sev || 'moderate').toLowerCase();
+        return ['critical', 'serious', 'moderate', 'minor'].indexOf(k) >= 0 ? k : 'moderate';
+      }
+      var params = new URLSearchParams(window.location.search);
+      var scanId = params.get('scan_id') || '{{ scan_id or "" }}';
+      if (!scanId) {
+        document.getElementById('report-loading').textContent = 'No scan selected.';
+        document.getElementById('back-link').href = '/';
+        return;
+      }
+      document.getElementById('back-link').href = '/results?scan_id=' + encodeURIComponent(scanId);
+      document.getElementById('download-link').href = '/api/report/' + encodeURIComponent(scanId);
+      document.getElementById('download-link').setAttribute('download', 'accessibility-report-' + scanId.slice(0,8) + '.html');
+      document.getElementById('btn-print').addEventListener('click', function() { window.print(); });
+      var recToggle = document.getElementById('recommendations-toggle');
+      var recBody = document.getElementById('recommendations-body');
+      if (recToggle && recBody) {
+        recToggle.style.background = 'none'; recToggle.border = 'none'; recToggle.cursor = 'pointer'; recToggle.fontSize = 'inherit'; recToggle.fontWeight = 'bold';
+        recToggle.addEventListener('click', function() {
+          var open = recBody.hidden;
+          recBody.hidden = !open;
+          recToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        });
+      }
+      fetch('/api/scan/' + scanId)
+        .then(function(r) { return r.ok ? r.json() : Promise.reject(new Error('Report not found')); })
+        .then(function(data) {
+          document.getElementById('report-loading').hidden = true;
+          document.getElementById('report-content').hidden = false;
+
+          document.getElementById('report-url').textContent = data.final_url || data.url;
+          var stdLink = document.getElementById('report-standard-link');
+          stdLink.href = data.standard_url || '#';
+          stdLink.textContent = data.standard_name || 'Section 508';
+          document.getElementById('report-date').textContent = data.scan_date || '—';
+          document.getElementById('report-total').textContent = data.total || 0;
+          if (data.score != null) {
+            document.getElementById('report-score-wrap').style.display = 'block';
+            document.getElementById('report-score').textContent = data.score;
+            document.getElementById('report-score-label').textContent = data.score_label || 'Good';
+          }
+
+          var rp = document.getElementById('report-profile-note');
+          if (rp) {
+            var pnote = data.standard_profile_note || '';
+            if (pnote) {
+              rp.textContent = pnote;
+              rp.style.display = 'block';
+            } else {
+              rp.style.display = 'none';
+            }
+          }
+
+          var s = data.summary || {};
+          document.getElementById('report-summary').textContent =
+            'This report contains ' + (data.total || 0) + ' accessibility issue(s) found during the automated scan of ' + (data.final_url || data.url) + ' against the ' + (data.standard_name || 'Section 508') + ' standard. ' +
+            [s.critical && s.critical + ' critical', s.serious && s.serious + ' serious', s.moderate && s.moderate + ' moderate', s.minor && s.minor + ' minor'].filter(Boolean).join(', ') + ' issues identified.';
+
+          var bySeverity = { critical: [], serious: [], moderate: [], minor: [] };
+          (data.issues || []).forEach(function(i) { (bySeverity[i.severity] || []).push(i); });
+          ['critical', 'serious', 'moderate', 'minor'].forEach(function(sev) {
+            var issues = (data.issues || []).filter(function(i) { return i.severity === sev; });
+            if (issues.length === 0) return;
+            var section = document.createElement('section');
+            section.className = 'report-issue-section severity-' + sev;
+            section.id = 'issues-' + sev;
+            var label = sev.charAt(0).toUpperCase() + sev.slice(1);
+            section.innerHTML = '<h2>' + label + ' Issues (' + issues.length + ')</h2>';
+            issues.forEach(function(issue) {
+              var block = document.createElement('div');
+              block.className = 'issue-detail-block';
+              block.id = 'issue-' + (issue.id || '');
+              var html = '<h3>' + escapeHtml(issue.title) + '</h3>';
+              html += '<p><strong>Problem:</strong> ' + escapeHtml(issue.description) + '</p>';
+              html += '<p><strong>WCAG Standard:</strong> <a href="' + escapeHtml(issue.wcag_url || '') + '" target="_blank" rel="noopener">WCAG: ' + escapeHtml(((issue.wcag_id || '') + ' ' + (issue.wcag_name || '')).trim()) + '</a></p>';
+              html += '<p><strong>Impact:</strong> ' + escapeHtml(issue.impact) + '</p>';
+              html += '<p><strong>How to Fix:</strong> ' + escapeHtml(issue.how_to_fix) + '</p>';
+              if (issue.why_matters) html += '<p class="why-matters"><strong>Why this matters:</strong> ' + escapeHtml(issue.why_matters) + '</p>';
+              if (issue.code_before || issue.code_after) {
+                html += '<div class="code-examples">';
+                if (issue.code_before) html += '<pre class="code-before"><code>' + escapeHtml(issue.code_before) + '</code></pre>';
+                if (issue.code_after) html += '<pre class="code-after"><code>' + escapeHtml(issue.code_after) + '</code></pre>';
+                html += '</div>';
+              }
+              block.innerHTML = html;
+              section.appendChild(block);
+            });
+            document.getElementById('report-issues').appendChild(section);
+          });
+          var issues = data.issues || [];
+          var checklistSection = document.getElementById('checklist-section');
+          var checklistList = document.getElementById('checklist-list');
+          if (issues.length && checklistSection && checklistList) {
+            checklistList.innerHTML = '';
+            issues.forEach(function(issue) {
+              var li = document.createElement('li');
+              var sev = severityClass(issue.severity);
+              var wid = issue.wcag_id || '';
+              li.innerHTML = '<label class="checklist-item"><input type="checkbox" disabled> <span>' +
+                escapeHtml(issue.title) + '</span> <span class="badge badge-' + sev + '">' + escapeHtml(sev) + '</span>' +
+                (wid ? ' <span class="checklist-wcag">WCAG ' + escapeHtml(wid) + '</span>' : '') + '</label>';
+              checklistList.appendChild(li);
+            });
+            checklistSection.hidden = false;
+          } else if (checklistSection) {
+            checklistSection.hidden = true;
+          }
+        })
+        .catch(function(err) {
+          document.getElementById('report-loading').hidden = true;
+          document.getElementById('report-error').textContent = err.message || 'Failed to load report.';
+          document.getElementById('report-error').hidden = false;
+        });
+    })();
+  </script>
+</body>
+</html>
