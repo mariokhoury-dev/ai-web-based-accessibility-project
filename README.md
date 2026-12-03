@@ -79,7 +79,8 @@ Then open **http://localhost:5029**.
 
 | Document | Description |
 |---|---|
-| [Final presentation](docs/presentation.pdf) | Final defense slides: the system as built, architecture, AI features and benchmark results || [Project proposal](docs/project-proposal.pdf) | The original FYP proposal and requirements |
+| [Final presentation](docs/presentation.pdf) | Final defense slides: the system as built, architecture, AI features and benchmark results |
+| [Project proposal](docs/project-proposal.pdf) | The original FYP proposal and requirements |
 | [WCAG standards report](docs/wcag-standards-report.pdf) | Technical research on WCAG 2.1/2.2, Section 508 and ISO/IEC 40500 |
 
 ## Team
